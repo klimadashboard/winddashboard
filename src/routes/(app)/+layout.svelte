@@ -10,7 +10,7 @@
 	import NoeMindestabstandNotice from "$lib/components/NoeMindestabstandNotice.svelte";
 	import Scrollytelling from "$lib/components/Scrollytelling.svelte";
 	import SearchBar from "$lib/components/SearchBar.svelte";
-	import { vizMode, storyComplete, selectedRegion, zoneStats } from "$lib/stores/windStore";
+	import { vizMode, storyComplete, selectedRegion, zoneStats, mapFullscreen } from "$lib/stores/windStore";
 	import { browser } from "$app/environment";
 	import { onMount } from "svelte";
 	import { page } from "$app/stores";
@@ -42,10 +42,28 @@
 	// Karte wird dabei nicht neu eingepasst, der Zoom des Nutzers bleibt.
 	function reopenInfobox() {
 		track("Story Replay");
+		// Die Story liegt unter der Vollbild-Karte (z-1000), also zuerst Vollbild verlassen.
+		mapFullscreen.set(false);
 		selectedRegion.set(null);
 		storyComplete.set(false);
 		goto("/", { noScroll: true });
 	}
+
+	// Höhenübergang nur beim Wechsel Story → Karte. Läge er dauerhaft auf der
+	// Fläche, schrumpfte sie nach dem Vollbild sichtbar von 100 % auf 60vh.
+	let animateHeight = $state(false);
+	let lastShowStory: boolean | null = null;
+	$effect(() => {
+		const s = showStory;
+		if (lastShowStory === null || lastShowStory === s) {
+			lastShowStory = s;
+			return;
+		}
+		lastShowStory = s;
+		animateHeight = true;
+		const t = setTimeout(() => (animateHeight = false), 900);
+		return () => clearTimeout(t);
+	});
 </script>
 
 <div>
@@ -53,9 +71,15 @@
 		Map area: 100vh while story runs, transitions to 60vh once done.
 		No overflow-hidden so the search bar card can extend below the boundary.
 	-->
+	<!--
+		data-map-shell: Ziel des Vollbild-Knopfs in Map.svelte. map-fullscreen
+		greift auch ohne Fullscreen-API (iPhone): fixiert über der ganzen Seite.
+	-->
 	<div
-		class="relative"
-		style="height: {showStory ? '100vh' : '60vh'}; transition: height 0.85s cubic-bezier(0.4, 0, 0.2, 1);"
+		data-map-shell
+		class="relative bg-white"
+		class:map-fullscreen={$mapFullscreen}
+		style="height: {showStory ? '100vh' : '60vh'};{animateHeight ? ' transition: height 0.85s cubic-bezier(0.4, 0, 0.2, 1);' : ''}"
 	>
 		{#if browser}
 			<Map onHover={(i) => (hoverInfo = i)} />
@@ -104,7 +128,7 @@
 			Search bar: sits at the bottom of the map div and is translated
 			down by half its height so it straddles the map/content boundary.
 		-->
-		{#if !showStory}
+		{#if !showStory && !$mapFullscreen}
 			<div class="absolute bottom-0 inset-x-0 z-20 translate-y-1/2 px-4 sm:px-6 pointer-events-auto"
 				onmouseenter={() => (hoverInfo = null)}>
 				<div class="max-w-4xl mx-auto">
